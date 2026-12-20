@@ -37,3 +37,8 @@ body {
   color: #f8fafc;
   border: 1px solid rgba(148, 163, 184, 0.25);
 }
+
+/* Dark theme for keyless OpenStreetMap basemap tiles without affecting radar colors */
+.dark-basemap-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(75%);
+}

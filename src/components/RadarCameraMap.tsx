@@ -60,10 +60,10 @@ export function RadarCameraMap({
       attributionControl: true,
     });
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO | Radar: RainViewer",
-      subdomains: "abcd",
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors | Radar: RainViewer",
       maxZoom: 18,
+      className: "dark-basemap-tiles",
     }).addTo(map);
 
     markersLayerRef.current = L.layerGroup().addTo(map);

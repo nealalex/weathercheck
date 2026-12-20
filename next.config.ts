@@ -15,7 +15,7 @@ const securityHeaders = [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://tilecache.rainviewer.com https://www.drivebc.ca https://images.drivebc.ca https://511.alberta.ca https://511on.ca https://*.windy.com https://images-webcams.windy.com https:",
+      "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tilecache.rainviewer.com https://www.drivebc.ca https://images.drivebc.ca https://511.alberta.ca https://511on.ca https://*.windy.com https://images-webcams.windy.com https:",
       "connect-src 'self' https://api.open-meteo.com https://api.rainviewer.com",
       "font-src 'self' data:",
       "frame-ancestors 'none'",
