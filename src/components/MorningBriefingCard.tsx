@@ -2,11 +2,14 @@
 
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Bell,
   Camera,
   ChevronRight,
   Edit3,
   Eye,
+  GripVertical,
   Mountain,
   Pin,
   Wind,
@@ -30,11 +33,21 @@ import { WeatherIcon } from "./WeatherIcon";
 
 interface MorningBriefingCardProps {
   spot: Spot;
+  index: number;
+  totalCount: number;
   weather?: WeatherResponse;
   cameras?: CameraFeed[];
   loading: boolean;
   alerts: TriggeredAlert[];
   units: UnitSystem;
+  isDragging: boolean;
+  isDragOver: boolean;
+  onDragStart: (spotId: string) => void;
+  onDragOver: (e: React.DragEvent, spotId: string) => void;
+  onDragLeave: () => void;
+  onDrop: (spotId: string) => void;
+  onDragEnd: () => void;
+  onMove: (spotId: string, direction: -1 | 1) => void;
   onSelectSpot: (spotId: string) => void;
   onEditSpot: (spot: Spot) => void;
   onEditAlerts: (spot: Spot) => void;
@@ -44,11 +57,21 @@ interface MorningBriefingCardProps {
 
 export function MorningBriefingCard({
   spot,
+  index,
+  totalCount,
   weather,
   cameras = [],
   loading,
   alerts,
   units,
+  isDragging,
+  isDragOver,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+  onMove,
   onSelectSpot,
   onEditSpot,
   onEditAlerts,
@@ -68,23 +91,73 @@ export function MorningBriefingCard({
         : "border-emerald-500/35 bg-emerald-500/15 text-emerald-200";
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-800/90 bg-slate-900/90 shadow-lg transition hover:border-sky-500/40">
+    <article
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", spot.id);
+        onDragStart(spot.id);
+      }}
+      onDragOver={(e) => onDragOver(e, spot.id)}
+      onDragLeave={onDragLeave}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDrop(spot.id);
+      }}
+      onDragEnd={onDragEnd}
+      className={`group flex flex-col overflow-hidden rounded-2xl border bg-slate-900/90 shadow-lg transition ${
+        isDragging
+          ? "scale-[0.98] border-sky-400/60 opacity-50"
+          : isDragOver
+            ? "border-sky-400 ring-2 ring-sky-400/60"
+            : "border-slate-800/90 hover:border-sky-500/40"
+      }`}
+    >
       {/* Top Bar */}
-      <div className="flex items-start justify-between gap-2 px-5 pt-4 pb-2">
-        <button
-          type="button"
-          onClick={() => onSelectSpot(spot.id)}
-          className="min-w-0 text-left"
-        >
-          <h3 className="truncate text-lg font-semibold text-white group-hover:text-sky-300">
-            {spot.name}
-          </h3>
-          <p className="mt-0.5 font-mono text-xs text-slate-400">
-            {formatCoord(spot.lat, spot.lon)}
-          </p>
-        </button>
+      <div className="flex items-start justify-between gap-2 px-4 pt-4 pb-2 sm:px-5">
+        <div className="flex min-w-0 items-start gap-2">
+          <div
+            className="mt-0.5 flex shrink-0 cursor-grab items-center gap-0.5 rounded-lg p-1 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200 active:cursor-grabbing"
+            title="Drag to reorder"
+            aria-label="Drag to reorder"
+          >
+            <GripVertical className="h-4 w-4" />
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectSpot(spot.id)}
+            className="min-w-0 text-left"
+          >
+            <h3 className="truncate text-lg font-semibold text-white group-hover:text-sky-300">
+              {spot.name}
+            </h3>
+            <p className="mt-0.5 font-mono text-xs text-slate-400">
+              {formatCoord(spot.lat, spot.lon)}
+            </p>
+          </button>
+        </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => onMove(spot.id, -1)}
+            disabled={index === 0}
+            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200 disabled:opacity-25"
+            title="Move earlier"
+            aria-label="Move position earlier"
+          >
+            <ArrowUp className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(spot.id, 1)}
+            disabled={index === totalCount - 1}
+            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-800 hover:text-slate-200 disabled:opacity-25"
+            title="Move later"
+            aria-label="Move position later"
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => onTogglePin(spot.id)}
@@ -93,8 +166,8 @@ export function MorningBriefingCard({
                 ? "bg-sky-500/15 text-sky-400"
                 : "text-slate-500 hover:bg-slate-800 hover:text-slate-200"
             }`}
-            title={spot.pinned ? "Unpin position" : "Pin to top"}
-            aria-label={spot.pinned ? "Unpin position" : "Pin to top"}
+            title={spot.pinned ? "Unpin position" : "Move to top"}
+            aria-label={spot.pinned ? "Unpin position" : "Move to top"}
           >
             <Pin className="h-4 w-4" />
           </button>

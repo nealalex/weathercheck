@@ -20,7 +20,7 @@ import type {
   UnitSystem,
   WeatherResponse,
 } from "@/lib/types";
-import { DEFAULT_SPOTS } from "@/lib/presets";
+import { DEFAULT_SPOTS, NORTHERN_BC_SPOTS } from "@/lib/presets";
 import { evaluateAlerts } from "@/lib/format";
 import { MorningBriefingCard } from "./MorningBriefingCard";
 import { SpotDetailView } from "./SpotDetailView";
@@ -30,6 +30,7 @@ import { CameraLightbox } from "./CameraLightbox";
 
 const SPOTS_STORAGE_KEY = "weatherwatch_spots_v1";
 const UNITS_STORAGE_KEY = "weatherwatch_units_v1";
+const NBC_SEEDED_KEY = "weatherwatch_nbc_seeded_v1";
 
 const importedSpotSchema = z.array(
   z.object({
@@ -85,6 +86,8 @@ export function WeatherWatchApp() {
   const [alertModalSpot, setAlertModalSpot] = useState<Spot | null>(null);
   const [activeCamera, setActiveCamera] = useState<CameraFeed | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -92,11 +95,23 @@ export function WeatherWatchApp() {
   useEffect(() => {
     try {
       const savedSpots = window.localStorage.getItem(SPOTS_STORAGE_KEY);
+      const nbcSeeded = window.localStorage.getItem(NBC_SEEDED_KEY) === "1";
       if (savedSpots) {
         const parsed = importedSpotSchema.safeParse(JSON.parse(savedSpots));
         if (parsed.success && parsed.data.length > 0) {
-          setSpots(parsed.data);
+          let loaded = parsed.data;
+          if (!nbcSeeded) {
+            const existingIds = new Set(loaded.map((s) => s.id));
+            const missingNbc = NORTHERN_BC_SPOTS.filter((s) => !existingIds.has(s.id));
+            if (missingNbc.length > 0) {
+              loaded = [...missingNbc, ...loaded];
+            }
+            window.localStorage.setItem(NBC_SEEDED_KEY, "1");
+          }
+          setSpots(loaded);
         }
+      } else {
+        window.localStorage.setItem(NBC_SEEDED_KEY, "1");
       }
       const savedUnits = window.localStorage.getItem(UNITS_STORAGE_KEY);
       if (savedUnits === "metric" || savedUnits === "imperial") {
@@ -177,10 +192,6 @@ export function WeatherWatchApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated]);
 
-  const sortedSpots = useMemo(() => {
-    return [...spots].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  }, [spots]);
-
   const mergedCamerasForSpot = useCallback(
     (spot: Spot): CameraFeed[] => {
       const custom: CameraFeed[] = (spot.customCameras ?? []).map((cc) => ({
@@ -224,9 +235,44 @@ export function WeatherWatchApp() {
   }
 
   function handleTogglePin(spotId: string) {
-    setSpots((prev) =>
-      prev.map((s) => (s.id === spotId ? { ...s, pinned: !s.pinned } : s))
-    );
+    setSpots((prev) => {
+      const target = prev.find((s) => s.id === spotId);
+      if (!target) return prev;
+      const nextPinned = !target.pinned;
+      const updated = prev.map((s) =>
+        s.id === spotId ? { ...s, pinned: nextPinned } : s
+      );
+      if (nextPinned) {
+        const moved = updated.find((s) => s.id === spotId)!;
+        return [moved, ...updated.filter((s) => s.id !== spotId)];
+      }
+      return updated;
+    });
+  }
+
+  function handleReorderSpot(fromId: string, toId: string) {
+    if (fromId === toId) return;
+    setSpots((prev) => {
+      const fromIdx = prev.findIndex((s) => s.id === fromId);
+      const toIdx = prev.findIndex((s) => s.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      return copy;
+    });
+  }
+
+  function handleMoveSpot(spotId: string, direction: -1 | 1) {
+    setSpots((prev) => {
+      const idx = prev.findIndex((s) => s.id === spotId);
+      const targetIdx = idx + direction;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, moved);
+      return copy;
+    });
   }
 
   function handleSaveAlertRules(spotId: string, rules: AlertRule[]) {
@@ -394,7 +440,7 @@ export function WeatherWatchApp() {
               <div>
                 <h2 className="text-2xl font-bold text-white">Morning Briefing</h2>
                 <p className="mt-0.5 text-sm text-slate-400">
-                  Live weather, mountain driving conditions, and nearest highway camera for each saved position.
+                  Live weather, mountain driving conditions, and nearest highway camera. Drag cards (or tap arrows) to adjust order.
                 </p>
               </div>
 
@@ -465,15 +511,38 @@ export function WeatherWatchApp() {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-2">
-                {sortedSpots.map((spot) => (
+                {spots.map((spot, idx) => (
                   <MorningBriefingCard
                     key={spot.id}
                     spot={spot}
+                    index={idx}
+                    totalCount={spots.length}
                     weather={weatherBySpot[spot.id]}
                     cameras={mergedCamerasForSpot(spot)}
                     loading={Boolean(loadingBySpot[spot.id])}
                     alerts={evaluateAlerts(spot, weatherBySpot[spot.id], units)}
                     units={units}
+                    isDragging={draggingId === spot.id}
+                    isDragOver={dragOverId === spot.id && draggingId !== spot.id}
+                    onDragStart={(id) => setDraggingId(id)}
+                    onDragOver={(e, id) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverId !== id) setDragOverId(id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverId === spot.id) setDragOverId(null);
+                    }}
+                    onDrop={(targetId) => {
+                      if (draggingId) handleReorderSpot(draggingId, targetId);
+                      setDraggingId(null);
+                      setDragOverId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setDragOverId(null);
+                    }}
+                    onMove={handleMoveSpot}
                     onSelectSpot={(id) => setSelectedSpotId(id)}
                     onEditSpot={(s) => {
                       setEditingSpot(s);
